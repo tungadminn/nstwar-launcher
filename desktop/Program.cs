@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
+using Microsoft.Win32;
 
 namespace NSTWAR_Launcher;
 
@@ -120,11 +121,48 @@ public class LauncherForm : Form
                 var target = targetEl.GetString()?.Trim();
                 if (!string.IsNullOrWhiteSpace(target))
                 {
-                    var uri = target.Contains(':')
-                        ? $"fivem://connect/{target}"
-                        : $"fivem://connect/cfx.re/join/{target}";
+                    // Priority 1: Bundled NSTWAR standalone client (no FiveM install required!)
+                    var bundledClient = Path.Combine(AppContext.BaseDirectory, "client", "NSTWAR.exe");
+                    var fallbackLocalClient = @"D:\NSTWAR_Client\NSTWAR.exe";
+                    var clientExe = File.Exists(bundledClient)
+                        ? bundledClient
+                        : (File.Exists(fallbackLocalClient) ? fallbackLocalClient : null);
 
-                    Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true });
+                    if (clientExe != null)
+                    {
+                        // Register nstwar:// per-user (no admin required) so explorer.exe launches client\NSTWAR.exe as a true Windows Shell child
+                        try
+                        {
+                            using var key = Registry.CurrentUser.CreateSubKey(@"Software\Classes\nstwar");
+                            key.SetValue("", "URL:NSTWAR Protocol");
+                            key.SetValue("URL Protocol", "");
+                            using var cmdKey = key.CreateSubKey(@"shell\open\command");
+                            cmdKey.SetValue("", $"\"{clientExe}\" \"%1\"");
+                        }
+                        catch { }
+
+                        var uri = target.Contains(':')
+                            ? $"nstwar://connect/{target}"
+                            : $"nstwar://connect/cfx.re/join/{target}";
+
+                        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{uri}\"")
+                        {
+                            UseShellExecute = false
+                        });
+                        WindowState = FormWindowState.Minimized;
+                    }
+                    else
+                    {
+                        var uri = target.Contains(':')
+                            ? $"fivem://connect/{target}"
+                            : $"fivem://connect/cfx.re/join/{target}";
+
+                        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{uri}\"")
+                        {
+                            UseShellExecute = false
+                        });
+                        WindowState = FormWindowState.Minimized;
+                    }
                 }
             }
         }

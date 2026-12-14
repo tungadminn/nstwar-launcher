@@ -188,11 +188,11 @@
       <!-- OTP Verification Form -->
       <form id="formOtp" class="auth-form hidden">
         <p class="otp-desc">
-          Mã xác thực 6 số đã được gửi tới <strong id="otpEmailTarget"></strong>. Vui lòng kiểm tra hộp thư (hoặc thư mục Spam).
+          Mã xác thực OTP đã được gửi tới <strong id="otpEmailTarget"></strong>. Vui lòng kiểm tra hộp thư Gmail và nhập đủ mã số bên dưới.
         </p>
         <div class="modal-field">
-          <label for="otpCode">Nhập mã OTP 6 số</label>
-          <input id="otpCode" type="text" inputmode="numeric" maxlength="6" required placeholder="123456" class="otp-input" />
+          <label for="otpCode">Nhập mã OTP từ Gmail (6–8 số)</label>
+          <input id="otpCode" type="text" inputmode="numeric" maxlength="8" required placeholder="12345678" class="otp-input" />
         </div>
         <div class="auth-error" id="otpError"></div>
         <button class="btn-primary btn-full" type="submit" id="btnSubmitOtp">Xác nhận & Hoàn tất</button>

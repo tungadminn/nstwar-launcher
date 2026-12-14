@@ -96,7 +96,7 @@
 
     if (mode === "login") $("authSubtitle").textContent = "Đăng nhập tài khoản NSTWAR";
     if (mode === "register") $("authSubtitle").textContent = "Tạo tài khoản & nhận mã OTP qua Gmail";
-    if (mode === "otp") $("authSubtitle").textContent = "Xác thực mã OTP 6 số từ Gmail";
+    if (mode === "otp") $("authSubtitle").textContent = "Xác thực mã OTP từ Gmail";
     if (mode === "account") {
       $("authSubtitle").textContent = "Quản lý tài khoản & địa chỉ kết nối";
       $("loggedNameView").textContent = session?.username || "";
@@ -117,13 +117,16 @@
   /* ==================== SUPABASE AUTH REST CALLS ==================== */
   async function supabaseRequest(endpoint, body) {
     const base = authCfg.supabaseUrl.replace(/\/$/, "");
+    const headers = {
+      "Content-Type": "application/json",
+      apikey: authCfg.supabaseAnonKey,
+    };
+    if (!authCfg.supabaseAnonKey.startsWith("sb_publishable_")) {
+      headers.Authorization = `Bearer ${authCfg.supabaseAnonKey}`;
+    }
     const res = await fetch(`${base}${endpoint}`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        apikey: authCfg.supabaseAnonKey,
-        Authorization: `Bearer ${authCfg.supabaseAnonKey}`,
-      },
+      headers,
       body: JSON.stringify(body),
     });
     const data = await res.json().catch(() => ({}));
@@ -189,7 +192,7 @@
         $("otpEmailTarget").textContent = email;
         $("otpCode").value = "";
         setAuthView("otp");
-        showToast(`Đã gửi mã OTP 6 số về ${email}!`);
+        showToast(`Đã gửi mã OTP về ${email}!`);
       } catch (err) {
         $("regError").textContent = err.message;
       } finally {
@@ -409,6 +412,34 @@
     $("formLogin").addEventListener("submit", handleLoginSubmit);
     $("formRegister").addEventListener("submit", handleRegisterSubmit);
     $("formOtp").addEventListener("submit", handleOtpSubmit);
+
+    if ($("btnCheckEmailConfirmed")) {
+      $("btnCheckEmailConfirmed").addEventListener("click", async () => {
+        if (!pendingReg || !hasLiveSupabase()) return;
+        $("otpError").textContent = "";
+        $("btnCheckEmailConfirmed").disabled = true;
+        $("btnCheckEmailConfirmed").textContent = "Đang kiểm tra xác nhận Gmail...";
+        try {
+          const data = await supabaseRequest("/auth/v1/token?grant_type=password", {
+            email: pendingReg.email,
+            password: pendingReg.password,
+          });
+          saveSession({
+            username: pendingReg.username,
+            email: pendingReg.email,
+            accessToken: data.access_token || "",
+          });
+          pendingReg = null;
+          closeAuthModal();
+          showToast("Xác thực Gmail thành công! Chào mừng đến NSTWAR PVP.");
+        } catch (err) {
+          $("otpError").textContent = "Chưa thấy xác nhận! Hãy mở Gmail bấm nút Confirm your mail rồi thử lại.";
+        } finally {
+          $("btnCheckEmailConfirmed").disabled = false;
+          $("btnCheckEmailConfirmed").textContent = "Đã bấm link trong Gmail → Đăng nhập";
+        }
+      });
+    }
 
     $("btnLogout").addEventListener("click", () => {
       saveSession(null);

@@ -31,8 +31,8 @@ window.NSTWAR_CONFIG = {
   // Tạo project tại https://supabase.com -> Project Settings -> API -> copy URL & anon key dán vào đây:
   auth: {
     requireLogin: true,
-    supabaseUrl: "",      // VD: "https://xxxxxxxx.supabase.co"
-    supabaseAnonKey: "",  // VD: "eyJhbGciOiJIUzI1NiIs..."
+    supabaseUrl: "https://wrukrbempbmyazcrvkan.supabase.co",
+    supabaseAnonKey: "sb_publishable_GEAZlve-LDtHSgUxTj793A_G618LbLq",
   },
 
   // Thời gian hiện màn hình Splash (ms)
