@@ -24,8 +24,15 @@ window.NSTWAR_CONFIG = {
   ],
 
   links: {
-    discord: "https://discord.gg/nstwar",
-    facebook: "https://facebook.com/nstwar",
+    discord: "https://discord.gg/pgwE6XHtY",
+  },
+
+  // Cấu hình Supabase Auth (miễn phí 50,000 user/tháng, tự gửi mã OTP 6 số về Gmail)
+  // Tạo project tại https://supabase.com -> Project Settings -> API -> copy URL & anon key dán vào đây:
+  auth: {
+    requireLogin: true,
+    supabaseUrl: "",      // VD: "https://xxxxxxxx.supabase.co"
+    supabaseAnonKey: "",  // VD: "eyJhbGciOiJIUzI1NiIs..."
   },
 
   // Thời gian hiện màn hình Splash (ms)

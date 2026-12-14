@@ -1,17 +1,39 @@
 (() => {
   const cfg = window.NSTWAR_CONFIG || {};
+  const authCfg = cfg.auth || {};
   let selectedServerIdx = 0;
-  let playerName = localStorage.getItem("nstwar_player") || "nstplayer";
   let customConnectOverride = localStorage.getItem("nstwar_connect") || "";
+  let session = null;
+  let pendingReg = null; // { username, email, password, demoOtp }
+
+  try {
+    session = JSON.parse(localStorage.getItem("nstwar_session") || "null");
+  } catch (_) {
+    session = null;
+  }
 
   const $ = (id) => document.getElementById(id);
+
+  function hasLiveSupabase() {
+    return Boolean(authCfg.supabaseUrl && authCfg.supabaseAnonKey);
+  }
 
   function showToast(msg) {
     const t = $("toast");
     t.textContent = msg;
     t.classList.add("show");
     clearTimeout(t._timer);
-    t._timer = setTimeout(() => t.classList.remove("show"), 3200);
+    t._timer = setTimeout(() => t.classList.remove("show"), 4200);
+  }
+
+  function saveSession(newSession) {
+    session = newSession;
+    if (session) {
+      localStorage.setItem("nstwar_session", JSON.stringify(session));
+    } else {
+      localStorage.removeItem("nstwar_session");
+    }
+    updateAccountUI();
   }
 
   function runSplash() {
@@ -41,12 +63,197 @@
   }
 
   function updateAccountUI() {
-    const clean = (playerName || "Player").trim();
-    $("accountName").textContent = clean;
-    $("avatarLetter").textContent = clean.charAt(0).toUpperCase();
-    $("playBtnSub").textContent = `ĐĂNG NHẬP: ${clean.toUpperCase()}`;
+    if (session && session.username) {
+      const clean = session.username.trim();
+      $("accountName").textContent = clean;
+      $("avatarLetter").textContent = clean.charAt(0).toUpperCase();
+      document.querySelector(".account-status").textContent = "ĐÃ ĐĂNG NHẬP";
+      $("playBtnSub").textContent = `ĐĂNG NHẬP: ${clean.toUpperCase()}`;
+      document.querySelector(".play-btn-main").textContent = "CHƠI NGAY";
+    } else {
+      $("accountName").textContent = "Đăng nhập";
+      $("avatarLetter").textContent = "?";
+      document.querySelector(".account-status").textContent = "CHƯA ĐĂNG NHẬP";
+      $("playBtnSub").textContent = "YÊU CẦU TÀI KHOẢN NSTWAR";
+      document.querySelector(".play-btn-main").textContent = "ĐĂNG NHẬP ĐỂ CHƠI";
+    }
   }
 
+  /* ==================== AUTH MODAL VIEWS ==================== */
+  function setAuthView(mode) {
+    $("formLogin").classList.toggle("hidden", mode !== "login");
+    $("formRegister").classList.toggle("hidden", mode !== "register");
+    $("formOtp").classList.toggle("hidden", mode !== "otp");
+    $("accountView").classList.toggle("hidden", mode !== "account");
+    $("authTabs").classList.toggle("hidden", mode === "otp" || mode === "account");
+
+    $("tabLogin").classList.toggle("active", mode === "login");
+    $("tabRegister").classList.toggle("active", mode === "register");
+
+    $("loginError").textContent = "";
+    $("regError").textContent = "";
+    $("otpError").textContent = "";
+
+    if (mode === "login") $("authSubtitle").textContent = "Đăng nhập tài khoản NSTWAR";
+    if (mode === "register") $("authSubtitle").textContent = "Tạo tài khoản & nhận mã OTP qua Gmail";
+    if (mode === "otp") $("authSubtitle").textContent = "Xác thực mã OTP 6 số từ Gmail";
+    if (mode === "account") {
+      $("authSubtitle").textContent = "Quản lý tài khoản & địa chỉ kết nối";
+      $("loggedNameView").textContent = session?.username || "";
+      $("loggedEmailView").textContent = session?.email || "";
+      $("inputConnectAddr").value = customConnectOverride || cfg.servers[0]?.cfxCode || cfg.servers[0]?.connectAddress || "";
+    }
+  }
+
+  function openAuthModal(defaultMode) {
+    setAuthView(session ? "account" : (defaultMode || "login"));
+    $("authModal").classList.add("open");
+  }
+
+  function closeAuthModal() {
+    $("authModal").classList.remove("open");
+  }
+
+  /* ==================== SUPABASE AUTH REST CALLS ==================== */
+  async function supabaseRequest(endpoint, body) {
+    const base = authCfg.supabaseUrl.replace(/\/$/, "");
+    const res = await fetch(`${base}${endpoint}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: authCfg.supabaseAnonKey,
+        Authorization: `Bearer ${authCfg.supabaseAnonKey}`,
+      },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.msg || data.error_description || data.message || "Lỗi xác thực máy chủ");
+    }
+    return data;
+  }
+
+  async function handleLoginSubmit(e) {
+    e.preventDefault();
+    const email = $("loginEmail").value.trim().toLowerCase();
+    const password = $("loginPassword").value;
+    $("loginError").textContent = "";
+
+    if (hasLiveSupabase()) {
+      $("btnSubmitLogin").disabled = true;
+      $("btnSubmitLogin").textContent = "Đang đăng nhập...";
+      try {
+        const data = await supabaseRequest("/auth/v1/token?grant_type=password", { email, password });
+        const username = data.user?.user_metadata?.username || email.split("@")[0];
+        saveSession({ username, email, accessToken: data.access_token });
+        closeAuthModal();
+        showToast(`Chào mừng trở lại, ${username}!`);
+      } catch (err) {
+        $("loginError").textContent = err.message;
+      } finally {
+        $("btnSubmitLogin").disabled = false;
+        $("btnSubmitLogin").textContent = "Đăng nhập";
+      }
+      return;
+    }
+
+    // Demo local account fallback (before Supabase keys are configured)
+    const users = JSON.parse(localStorage.getItem("nstwar_demo_users") || "{}");
+    const user = users[email];
+    if (!user || user.password !== password) {
+      $("loginError").textContent = "Sai Gmail hoặc mật khẩu (hoặc chưa đăng ký tài khoản).";
+      return;
+    }
+    saveSession({ username: user.username, email });
+    closeAuthModal();
+    showToast(`Đăng nhập thành công: ${user.username}!`);
+  }
+
+  async function handleRegisterSubmit(e) {
+    e.preventDefault();
+    const username = $("regUsername").value.trim();
+    const email = $("regEmail").value.trim().toLowerCase();
+    const password = $("regPassword").value;
+    $("regError").textContent = "";
+
+    if (hasLiveSupabase()) {
+      $("btnSubmitRegister").disabled = true;
+      $("btnSubmitRegister").textContent = "Đang gửi mã OTP về Gmail...";
+      try {
+        await supabaseRequest("/auth/v1/signup", {
+          email,
+          password,
+          data: { username },
+        });
+        pendingReg = { username, email, password };
+        $("otpEmailTarget").textContent = email;
+        $("otpCode").value = "";
+        setAuthView("otp");
+        showToast(`Đã gửi mã OTP 6 số về ${email}!`);
+      } catch (err) {
+        $("regError").textContent = err.message;
+      } finally {
+        $("btnSubmitRegister").disabled = false;
+        $("btnSubmitRegister").textContent = "Gửi mã xác thực về Gmail";
+      }
+      return;
+    }
+
+    // Demo OTP mode so user can test full flow before adding Supabase keys
+    const demoOtp = String(Math.floor(100000 + Math.random() * 900000));
+    pendingReg = { username, email, password, demoOtp };
+    $("otpEmailTarget").textContent = email;
+    $("otpCode").value = "";
+    setAuthView("otp");
+    showToast(`[Chế độ Test] Mã OTP của bạn là: ${demoOtp} (gắn Supabase để gửi Gmail thật)`);
+  }
+
+  async function handleOtpSubmit(e) {
+    e.preventDefault();
+    const token = $("otpCode").value.trim();
+    $("otpError").textContent = "";
+    if (!pendingReg) return;
+
+    if (hasLiveSupabase()) {
+      $("btnSubmitOtp").disabled = true;
+      $("btnSubmitOtp").textContent = "Đang kiểm tra mã OTP...";
+      try {
+        const data = await supabaseRequest("/auth/v1/verify", {
+          type: "signup",
+          email: pendingReg.email,
+          token,
+        });
+        saveSession({
+          username: pendingReg.username,
+          email: pendingReg.email,
+          accessToken: data.access_token || "",
+        });
+        pendingReg = null;
+        closeAuthModal();
+        showToast("Xác thực Gmail thành công! Chào mừng đến NSTWAR PVP.");
+      } catch (err) {
+        $("otpError").textContent = "Mã OTP không đúng hoặc đã hết hạn.";
+      } finally {
+        $("btnSubmitOtp").disabled = false;
+        $("btnSubmitOtp").textContent = "Xác nhận & Hoàn tất";
+      }
+      return;
+    }
+
+    if (token !== pendingReg.demoOtp) {
+      $("otpError").textContent = `Mã OTP chưa đúng! (Mã test là ${pendingReg.demoOtp})`;
+      return;
+    }
+    const users = JSON.parse(localStorage.getItem("nstwar_demo_users") || "{}");
+    users[pendingReg.email] = { username: pendingReg.username, password: pendingReg.password };
+    localStorage.setItem("nstwar_demo_users", JSON.stringify(users));
+    saveSession({ username: pendingReg.username, email: pendingReg.email });
+    pendingReg = null;
+    closeAuthModal();
+    showToast("Đăng ký & xác thực thành công!");
+  }
+
+  /* ==================== SERVER STATUS & PLAY ==================== */
   function renderServerList(serverStates) {
     const list = $("serverList");
     list.innerHTML = "";
@@ -105,12 +312,9 @@
             max: data.sv_maxclients ?? srv.maxPlayers ?? 300,
           };
         }
-      } catch (_) {
-        // Fallback below
-      }
+      } catch (_) {}
     }
 
-    // Demo fallback when no live cfxCode is configured yet
     return {
       online: true,
       players: srv.demoOnlinePlayers ?? 42,
@@ -125,16 +329,27 @@
   }
 
   function connectToServer() {
+    if (authCfg.requireLogin && !session) {
+      showToast("Vui lòng đăng nhập tài khoản NSTWAR trước khi vào game!");
+      openAuthModal("login");
+      return;
+    }
+
     const srv = cfg.servers[selectedServerIdx];
     const target = (customConnectOverride || srv.cfxCode || srv.connectAddress || "").trim();
 
     if (!target) {
-      showToast("Chưa cấu hình IP/Cfx code! Bấm vào tài khoản góc trên phải để nhập.");
-      $("accountModal").classList.add("open");
+      showToast("Chưa cấu hình địa chỉ Server!");
+      openAuthModal("account");
       return;
     }
 
-    // Support both Cfx.re internal NUI invokeNative (inside FiveM ui.zip) and fivem:// protocol (desktop)
+    if (window.chrome && window.chrome.webview) {
+      window.chrome.webview.postMessage({ action: "connect", target });
+      showToast(`Đang khởi chạy ${srv.name} (${target})...`);
+      return;
+    }
+
     if (typeof window.invokeNative === "function") {
       window.invokeNative("connectTo", target);
       showToast(`Đang kết nối vào ${srv.name}...`);
@@ -156,8 +371,16 @@
     $("taglineText").textContent = cfg.tagline || "";
     $("statVersion").textContent = cfg.launcherVersion || "Ver 1.0.0";
     $("footerBrand").textContent = cfg.brandName || "NSTWAR";
-    $("btnDiscord").href = cfg.links?.discord || "#";
-    $("btnFacebook").href = cfg.links?.facebook || "#";
+    if ($("btnDiscord")) {
+      const discordUrl = cfg.links?.discord || "#";
+      $("btnDiscord").href = discordUrl;
+      $("btnDiscord").addEventListener("click", (e) => {
+        if (window.chrome && window.chrome.webview && discordUrl.startsWith("http")) {
+          e.preventDefault();
+          window.chrome.webview.postMessage({ action: "openExternal", url: discordUrl });
+        }
+      });
+    }
 
     updateAccountUI();
     runSplash();
@@ -167,7 +390,9 @@
     $("btnPlay").addEventListener("click", connectToServer);
     $("btnReplaySplash").addEventListener("click", runSplash);
     $("btnClose").addEventListener("click", () => {
-      if (typeof window.invokeNative === "function") {
+      if (window.chrome && window.chrome.webview) {
+        window.chrome.webview.postMessage({ action: "close" });
+      } else if (typeof window.invokeNative === "function") {
         window.invokeNative("exit", "");
       } else {
         window.close();
@@ -175,22 +400,28 @@
       }
     });
 
-    $("btnAccount").addEventListener("click", () => {
-      $("inputPlayerName").value = playerName;
-      $("inputConnectAddr").value = customConnectOverride || cfg.servers[0]?.cfxCode || cfg.servers[0]?.connectAddress || "";
-      $("accountModal").classList.add("open");
+    $("btnAccount").addEventListener("click", () => openAuthModal("login"));
+    $("btnCloseAuth").addEventListener("click", closeAuthModal);
+    $("tabLogin").addEventListener("click", () => setAuthView("login"));
+    $("tabRegister").addEventListener("click", () => setAuthView("register"));
+    $("btnBackToRegister").addEventListener("click", () => setAuthView("register"));
+
+    $("formLogin").addEventListener("submit", handleLoginSubmit);
+    $("formRegister").addEventListener("submit", handleRegisterSubmit);
+    $("formOtp").addEventListener("submit", handleOtpSubmit);
+
+    $("btnLogout").addEventListener("click", () => {
+      saveSession(null);
+      setAuthView("login");
+      showToast("Đã đăng xuất tài khoản.");
     });
 
-    $("btnCancelModal").addEventListener("click", () => $("accountModal").classList.remove("open"));
-    $("btnSaveModal").addEventListener("click", () => {
-      playerName = $("inputPlayerName").value.trim() || "Player";
+    $("btnSaveServer").addEventListener("click", () => {
       customConnectOverride = $("inputConnectAddr").value.trim();
-      localStorage.setItem("nstwar_player", playerName);
       localStorage.setItem("nstwar_connect", customConnectOverride);
-      updateAccountUI();
       refreshAllServers();
-      $("accountModal").classList.remove("open");
-      showToast("Đã lưu thông tin Launcher!");
+      closeAuthModal();
+      showToast("Đã lưu địa chỉ server!");
     });
   }
 
