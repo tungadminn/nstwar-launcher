@@ -1,0 +1,11 @@
+name = "nstwar-metadata-proxy"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+[vars]
+# Upstream FiveM official update server
+UPSTREAM_BASE = "https://cfx-content.akamaized.net/updates"
+
+# Keep this set to "0" so FiveM official bootstrapper updates do NOT overwrite NSTWAR.exe!
+# Only raise this if you host your own NSTWAR.exe bootstrapper object.
+BOOTSTRAP_VERSION_OVERRIDE = "0"
