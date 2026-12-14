@@ -10,7 +10,7 @@ on:
       updater_url:
         description: "URL Cloudflare Worker Metadata Proxy (khÃ´ng cÃ³ dáº¥u / á»Ÿ cuá»‘i)"
         required: true
-        default: "https://nstwar-metadata-proxy.YOUR-SUBDOMAIN.workers.dev"
+        default: "https://nstwar-metadata-proxy.tungnhi0203.workers.dev"
       link_protocol:
         description: "Protocol má»Ÿ game (vd: nstwar://)"
         required: true
@@ -54,19 +54,27 @@ jobs:
         shell: pwsh
         working-directory: fivem/code
         run: |
-          ..\vendor\premake\bin\release\premake5.exe vs2022 --game=five --builddir=build/five
+          .\tools\ci\premake5.exe vs2022 --game=five --bindir=bin/five --builddir=build/five
 
       - name: Build CitiLaunch (Bootstrapper EXE only)
         shell: pwsh
         working-directory: fivem/code/build/five
         run: |
-          msbuild CitizenMP.sln /t:CitiLaunch /p:Configuration=Release /p:Platform=x64 /m
+          Remove-Item Env:\platform -ErrorAction Ignore
+          $sln = (Get-ChildItem -Filter "*.sln" | Select-Object -First 1).Name
+          if (-not $sln) { throw "No .sln file found in build/five" }
+          Write-Host "Building CitiLaunch from $sln..."
+          msbuild $sln /t:CitiLaunch /m /nr:False /r /nologo `
+            /p:Configuration=release `
+            /p:Platform=x64 `
+            /p:RestorePackagesConfig=true `
+            /p:PreferredToolArchitecture=x64
 
       - name: Collect built launcher executable
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          $exe = Get-ChildItem -Path "fivem/code/bin/five/release" -Filter "*.exe" | Select-Object -First 1
+          $exe = Get-ChildItem -Path "fivem/code/bin/five" -Recurse -Filter "*.exe" | Select-Object -First 1
           if (-not $exe) { throw "Built launcher .exe not found!" }
           Copy-Item $exe.FullName "dist/${{ github.event.inputs.product_name }}.exe"
           Get-ChildItem dist
