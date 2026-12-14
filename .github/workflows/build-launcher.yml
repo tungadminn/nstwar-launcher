@@ -58,13 +58,16 @@ jobs:
 
       - name: Build CitiLaunch (Bootstrapper EXE only)
         shell: pwsh
-        working-directory: fivem/code/build/five
+        working-directory: fivem/code
         run: |
           Remove-Item Env:\platform -ErrorAction Ignore
-          $sln = (Get-ChildItem -Filter "*.sln" | Select-Object -First 1).Name
-          if (-not $sln) { throw "No .sln file found in build/five" }
-          Write-Host "Building CitiLaunch from $sln..."
-          msbuild $sln /t:CitiLaunch /m /nr:False /r /nologo `
+          $slnFile = Get-ChildItem -Path "build" -Recurse -Filter "*.sln" | Select-Object -First 1
+          if (-not $slnFile) {
+            Get-ChildItem -Path "build" -Recurse -Depth 2
+            throw "No .sln file found under fivem/code/build"
+          }
+          Write-Host "Building CitiLaunch from $($slnFile.FullName)..."
+          msbuild $slnFile.FullName /t:CitiLaunch /m /nr:False /r /nologo `
             /p:Configuration=release `
             /p:Platform=x64 `
             /p:RestorePackagesConfig=true `
