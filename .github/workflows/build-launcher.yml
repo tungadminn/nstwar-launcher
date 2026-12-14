@@ -1,0 +1,78 @@
+name: Build NSTWAR Launcher (CitiLaunch)
+
+on:
+  workflow_dispatch:
+    inputs:
+      product_name:
+        description: "TÃªn launcher (.exe)"
+        required: true
+        default: "NSTWAR"
+      updater_url:
+        description: "URL Cloudflare Worker Metadata Proxy (khÃ´ng cÃ³ dáº¥u / á»Ÿ cuá»‘i)"
+        required: true
+        default: "https://nstwar-metadata-proxy.YOUR-SUBDOMAIN.workers.dev"
+      link_protocol:
+        description: "Protocol má»Ÿ game (vd: nstwar://)"
+        required: true
+        default: "nstwar"
+
+jobs:
+  build-bootstrapper:
+    runs-on: windows-2022
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout NSTWAR config & patches
+        uses: actions/checkout@v4
+        with:
+          path: nstwar
+
+      - name: Checkout citizenfx/fivem (shallow)
+        uses: actions/checkout@v4
+        with:
+          repository: citizenfx/fivem
+          submodules: recursive
+          fetch-depth: 1
+          path: fivem
+
+      - name: Apply NSTWAR branding & proxy URL patch
+        shell: pwsh
+        run: |
+          $icon = ""
+          if (Test-Path "nstwar/assets/icon.ico") { $icon = (Resolve-Path "nstwar/assets/icon.ico").Path }
+          & nstwar/scripts/patch-launcher.ps1 `
+            -FivemRepoPath (Resolve-Path "fivem").Path `
+            -ProductName "${{ github.event.inputs.product_name }}" `
+            -UpdaterUrl "${{ github.event.inputs.updater_url }}" `
+            -LinkProtocol "${{ github.event.inputs.link_protocol }}" `
+            -IconPath $icon
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Generate Visual Studio project with premake5
+        shell: pwsh
+        working-directory: fivem/code
+        run: |
+          ..\vendor\premake\bin\release\premake5.exe vs2022 --game=five --builddir=build/five
+
+      - name: Build CitiLaunch (Bootstrapper EXE only)
+        shell: pwsh
+        working-directory: fivem/code/build/five
+        run: |
+          msbuild CitizenMP.sln /t:CitiLaunch /p:Configuration=Release /p:Platform=x64 /m
+
+      - name: Collect built launcher executable
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $exe = Get-ChildItem -Path "fivem/code/bin/five/release" -Filter "*.exe" | Select-Object -First 1
+          if (-not $exe) { throw "Built launcher .exe not found!" }
+          Copy-Item $exe.FullName "dist/${{ github.event.inputs.product_name }}.exe"
+          Get-ChildItem dist
+
+      - name: Upload NSTWAR Launcher Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ github.event.inputs.product_name }}-Launcher
+          path: dist/*.exe
