@@ -1,0 +1,40 @@
+name: Build NSTWAR Desktop Launcher (.exe)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-desktop:
+    runs-on: windows-2022
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout NSTWAR repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Publish NSTWAR_Launcher.exe (Self-Contained Win64)
+        shell: pwsh
+        run: |
+          dotnet publish desktop/NSTWAR_Launcher.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -o publish_out
+
+      - name: Verify published files
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path publish_out -Recurse | Select-Object FullName, Length
+
+      - name: Upload NSTWAR_Launcher Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NSTWAR_Desktop_Launcher
+          path: publish_out/**
