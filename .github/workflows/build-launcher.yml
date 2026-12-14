@@ -84,9 +84,20 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          $exe = Get-ChildItem -Path "fivem/code/bin/five" -Recurse -Filter "*.exe" | Select-Object -First 1
+          $product = "${{ github.event.inputs.product_name }}"
+          $candidates = @()
+          if (Test-Path "fivem/code/bin") {
+            $candidates += Get-ChildItem -Path "fivem/code/bin" -Recurse -Filter "*.exe" -ErrorAction SilentlyContinue
+          }
+          if (-not $candidates -and (Test-Path "fivem/code/build")) {
+            $candidates += Get-ChildItem -Path "fivem/code/build" -Recurse -Filter "*.exe" -ErrorAction SilentlyContinue
+          }
+          Write-Host "Found EXE candidates:"
+          $candidates | ForEach-Object { Write-Host "  $($_.FullName) ($($_.Length) bytes)" }
+          $exe = $candidates | Where-Object { $_.BaseName -eq $product -or $_.BaseName -eq "FiveM" -or $_.BaseName -eq "CitiLaunch" } | Sort-Object Length -Descending | Select-Object -First 1
+          if (-not $exe) { $exe = $candidates | Sort-Object Length -Descending | Select-Object -First 1 }
           if (-not $exe) { throw "Built launcher .exe not found!" }
-          Copy-Item $exe.FullName "dist/${{ github.event.inputs.product_name }}.exe"
+          Copy-Item $exe.FullName "dist/$product.exe"
           Get-ChildItem dist
 
       - name: Upload NSTWAR Launcher Artifact
