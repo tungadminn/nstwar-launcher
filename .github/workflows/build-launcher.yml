@@ -41,7 +41,7 @@ jobs:
           $icon = ""
           $backdrop = ""
           if (Test-Path "nstwar/assets/icon.ico") { $icon = (Resolve-Path "nstwar/assets/icon.ico").Path }
-          if (Test-Path "nstwar/ui/assets/logo.jpg") { $backdrop = (Resolve-Path "nstwar/ui/assets/logo.jpg").Path }
+          if (Test-Path "nstwar/assets/backdrop.png") { $backdrop = (Resolve-Path "nstwar/assets/backdrop.png").Path }
           & nstwar/scripts/patch-launcher.ps1 `
             -FivemRepoPath (Resolve-Path "fivem").Path `
             -ProductName "${{ github.event.inputs.product_name }}" `
