@@ -72,17 +72,8 @@ if ($IconPath -and (Test-Path $IconPath)) {
 if ($BackdropPath -and (Test-Path $BackdropPath)) {
     Write-Host "[5/5] Replacing green FiveM splash backdrop.png with NSTWAR branding..."
     $targetBackdrop = Join-Path $launcherDir "backdrop.png"
-    Add-Type -AssemblyName System.Drawing
-    $srcImg = [System.Drawing.Image]::FromFile($BackdropPath)
-    $bmp = New-Object System.Drawing.Bitmap 512, 512
-    $g = [System.Drawing.Graphics]::FromImage($bmp)
-    $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-    $g.DrawImage($srcImg, 0, 0, 512, 512)
-    $g.Dispose()
-    $srcImg.Dispose()
-    $bmp.Save($targetBackdrop, [System.Drawing.Imaging.ImageFormat]::Png)
-    $bmp.Dispose()
-    Write-Host "  Replaced $targetBackdrop with 512x512 NSTWAR logo PNG!"
+    Copy-Item -Path $BackdropPath -Destination $targetBackdrop -Force
+    Write-Host "  Replaced $targetBackdrop"
 } else {
     Write-Host "[5/5] No custom backdrop provided; keeping default."
 }
