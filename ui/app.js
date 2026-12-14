@@ -41,8 +41,17 @@
     const bar = $("splashBar");
     const status = $("splashStatus");
     overlay.classList.remove("hidden");
-    bar.style.width = "10%";
-    status.textContent = "Đang chuẩn bị dữ liệu...";
+    bar.style.width = "8%";
+    status.textContent = "Đang kiểm tra dữ liệu NSTWAR PVP...";
+
+    // Inside NSTWAR_Launcher.exe -> let C# download & extract data pack with live % progress
+    if (window.chrome && window.chrome.webview) {
+      window.chrome.webview.postMessage({
+        action: "checkData",
+        dataPackUrl: cfg.dataPackUrl || "",
+      });
+      return;
+    }
 
     const steps = [
       { t: 350, pct: "38%", text: "Đang kiểm tra tệp trò chơi..." },
@@ -60,6 +69,22 @@
     setTimeout(() => {
       overlay.classList.add("hidden");
     }, cfg.splashDurationMs || 2200);
+  }
+
+  if (window.chrome && window.chrome.webview) {
+    window.chrome.webview.addEventListener("message", (event) => {
+      const msg = event.data || {};
+      if (msg.type === "downloadProgress") {
+        $("splashOverlay").classList.remove("hidden");
+        $("splashBar").style.width = `${msg.pct ?? 0}%`;
+        $("splashStatus").textContent = msg.text || "Đang tải dữ liệu NSTWAR PVP...";
+      } else if (msg.type === "downloadError") {
+        $("splashStatus").textContent = msg.text || "Lỗi tải dữ liệu.";
+      } else if (msg.type === "dataReady") {
+        $("splashBar").style.width = "100%";
+        setTimeout(() => $("splashOverlay").classList.add("hidden"), 250);
+      }
+    });
   }
 
   function updateAccountUI() {

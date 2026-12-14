@@ -35,6 +35,9 @@ window.NSTWAR_CONFIG = {
     supabaseAnonKey: "sb_publishable_GEAZlve-LDtHSgUxTj793A_G618LbLq",
   },
 
+  // Link tải trực tiếp gói dữ liệu client (tự tải + giải nén ngay trên màn hình Splash Đỏ - Đen của Launcher)
+  dataPackUrl: "https://github.com/tungadminn/nstwar-launcher/releases/download/v1.0/nstwar-data.zip",
+
   // Thời gian hiện màn hình Splash (ms)
   splashDurationMs: 2200,
 };
